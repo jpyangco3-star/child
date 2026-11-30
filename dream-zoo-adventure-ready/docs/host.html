@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dream Zoo Adventure · TV</title>
+  <meta name="theme-color" content="#9be7ff" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🦁</text></svg>" />
+  <link rel="stylesheet" href="css/common.css" />
+  <link rel="stylesheet" href="css/host.css" />
+</head>
+<body class="tv">
+  <!-- Phaser world renders behind everything -->
+  <div id="stage" aria-hidden="true"></div>
+
+  <!-- ============ START (needed to unlock sound & voice) ============ -->
+  <section id="scr-start" class="screen center">
+    <div class="card start-card pop-in">
+      <div class="mega bob" aria-hidden="true">🦁</div>
+      <h1>Dream Zoo Adventure</h1>
+      <p>Turn the sound on and gather the family!</p>
+      <button id="btn-start" class="btn berry huge" autofocus data-autofocus>🔊 Open the Dream Zoo</button>
+      <p class="hint">📺 On a TV remote, just press <b>OK</b>. On a computer, press any key or click. Press <kbd>F</kbd> for full screen.</p>
+    </div>
+  </section>
+
+  <!-- ============ CONNECTING ============ -->
+  <section id="scr-connect" class="screen center hidden" aria-live="polite">
+    <div class="card start-card">
+      <div class="mega bob" aria-hidden="true">🌙</div>
+      <h2 id="connect-title">Waking up the animals…</h2>
+      <p id="connect-msg">The zoo is stretching and yawning. This can take up to a minute the first time.</p>
+      <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
+    </div>
+  </section>
+
+  <!-- ============ LOBBY ============ -->
+  <section id="scr-lobby" class="screen hidden" aria-labelledby="lobby-title">
+    <div class="lobby-grid">
+      <div class="card join-card">
+        <h2 id="lobby-title">Join the team! 📱</h2>
+        <img id="qr" alt="QR code to join the game" width="240" height="240" />
+        <div class="code-label">or go to <strong id="join-host"></strong> and type</div>
+        <div id="room-code" class="room-code" aria-label="Room code"></div>
+        <div class="players-head"><span id="player-count">0 friends here</span></div>
+        <ul id="players" class="players" aria-label="Players"></ul>
+      </div>
+
+      <div class="lobby-right">
+        <div class="card path-card">
+          <div class="path-top">
+            <div><span class="star-big" aria-hidden="true">⭐</span> <strong id="star-total">0</strong> Dream Stars</div>
+            <div id="streak" class="streak"></div>
+          </div>
+          <div class="path" aria-label="Dream Path progress">
+            <div class="path-bar"><div id="path-fill" class="path-fill"></div></div>
+            <div id="path-next" class="path-next" title="Next friend"></div>
+          </div>
+          <p id="path-text" class="path-text"></p>
+        </div>
+
+        <div class="menu" role="group" aria-label="What shall we play?">
+          <button id="btn-journey" class="btn berry huge menu-main" data-autofocus>🚀 Dream Journey <small>all 5 games</small></button>
+          <div class="menu-row">
+            <button id="btn-pick" class="btn sky">🎮 Pick a Game</button>
+            <button id="btn-zoo" class="btn mint">🦁 Visit the Zoo</button>
+          </div>
+          <div class="menu-row">
+            <button id="btn-garden" class="btn sun">🌷 Kindness Garden</button>
+            <button id="btn-badges" class="btn ghost">🏅 Badges</button>
+            <button id="btn-settings" class="btn ghost" aria-label="Grown-up settings">⚙️ Grown-ups</button>
+          </div>
+          <p id="need-players" class="need-players">Waiting for friends to join…</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ GAME PICKER ============ -->
+  <section id="scr-picker" class="screen center hidden" aria-labelledby="picker-title">
+    <div class="card picker-card">
+      <h2 id="picker-title">Which game shall we play?</h2>
+      <div id="game-grid" class="game-grid"></div>
+      <button class="btn ghost" data-back>⬅ Back</button>
+    </div>
+  </section>
+
+  <!-- ============ GAME (HUD over the Phaser world) ============ -->
+  <section id="scr-game" class="screen hidden" aria-labelledby="game-title">
+    <header class="game-top">
+      <div class="game-name"><span id="game-emoji" aria-hidden="true"></span> <h2 id="game-title"></h2></div>
+      <div id="round-dots" class="round-dots" aria-label="Rounds"></div>
+      <div class="grownup-ctrls">
+        <button id="btn-repeat" class="btn ghost small" aria-label="Say it again">🔊</button>
+        <button id="btn-skip" class="btn ghost small" aria-label="Next round">⏭</button>
+        <button id="btn-home" class="btn ghost small" aria-label="Back to lobby">🏠</button>
+      </div>
+    </header>
+
+    <div class="meter-wrap" aria-live="polite">
+      <div class="meter-label"><span>🤝 Team Meter</span> <strong id="meter-text">0 / 0</strong></div>
+      <div class="meter"><div id="meter-fill" class="meter-fill"></div><div id="meter-buddies" class="meter-buddies"></div></div>
+      <div id="finish-line" class="finish-line hidden">🎉 Team Meter full! Let's wait for every friend…</div>
+    </div>
+
+    <div id="prompt" class="prompt"></div>
+    <div id="gallery" class="gallery" aria-label="What the team found"></div>
+
+    <footer class="game-bottom">
+      <div id="waiting" class="waiting" aria-live="polite"></div>
+      <p id="caption" class="caption"></p>
+    </footer>
+  </section>
+
+  <!-- ============ OVERLAYS ============ -->
+  <section id="ov-intro" class="overlay hidden" role="dialog" aria-labelledby="intro-title">
+    <div class="card overlay-card pop-in">
+      <div id="intro-journey" class="journey-chip"></div>
+      <div id="intro-emoji" class="mega bob" aria-hidden="true"></div>
+      <h1 id="intro-title"></h1>
+      <p id="intro-how" class="how"></p>
+      <div id="intro-daily" class="daily-chip hidden">🌞 Dream of the Day · +2 bonus stars</div>
+    </div>
+  </section>
+
+  <section id="ov-round" class="overlay hidden" role="dialog" aria-labelledby="round-title">
+    <div class="card overlay-card pop-in">
+      <div id="reveal" class="reveal"></div>
+      <h1 id="round-title">Team, you did it!</h1>
+      <p id="round-reveal-text" class="how"></p>
+      <div id="round-stars" class="stars-row" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section id="ov-summary" class="overlay hidden" role="dialog" aria-labelledby="sum-title">
+    <div class="card overlay-card summary-card pop-in">
+      <h1 id="sum-title">Amazing teamwork! 🎉</h1>
+      <ul id="sum-breakdown" class="breakdown"></ul>
+      <div class="sum-total"><span aria-hidden="true">⭐</span> +<strong id="sum-stars">0</strong> Dream Stars</div>
+      <div id="unlocks" class="unlocks" aria-live="polite"></div>
+      <p id="sum-next" class="path-text"></p>
+      <div id="sum-buttons" class="menu-row">
+        <button id="btn-again" class="btn berry" data-autofocus>🔁 Play again</button>
+        <button id="btn-sum-zoo" class="btn mint">🦁 See our Zoo</button>
+        <button id="btn-sum-home" class="btn ghost">🏠 Home</button>
+      </div>
+      <p id="sum-countdown" class="hint"></p>
+    </div>
+  </section>
+
+  <!-- ============ ZOO ============ -->
+  <section id="scr-zoo" class="screen hidden" aria-labelledby="zoo-title">
+    <header class="zoo-top card">
+      <h2 id="zoo-title">Our Dream Zoo</h2>
+      <div id="zoo-stats" class="zoo-stats"></div>
+      <div class="menu-row">
+        <button id="btn-zoo-garden" class="btn sun small">🌷 Garden</button>
+        <button id="btn-zoo-back" class="btn ghost small" data-autofocus>⬅ Back</button>
+      </div>
+    </header>
+    <p class="zoo-tip card">📱 Use your phones to <b>feed</b>, <b>pet</b> and <b>dance</b> with the animals!</p>
+  </section>
+
+  <section id="ov-garden" class="overlay hidden" role="dialog" aria-labelledby="garden-title">
+    <div class="card overlay-card wide pop-in">
+      <h1 id="garden-title">🌷 Our Kindness Garden</h1>
+      <p id="garden-count" class="how"></p>
+      <ul id="garden" class="garden"></ul>
+      <button class="btn ghost" data-close>Close</button>
+    </div>
+  </section>
+
+  <section id="ov-badges" class="overlay hidden" role="dialog" aria-labelledby="badges-title">
+    <div class="card overlay-card wide pop-in">
+      <h1 id="badges-title">🏅 Team Badges</h1>
+      <ul id="badges" class="badges"></ul>
+      <button class="btn ghost" data-close>Close</button>
+    </div>
+  </section>
+
+  <section id="ov-settings" class="overlay hidden" role="dialog" aria-labelledby="set-title">
+    <div class="card overlay-card wide settings pop-in">
+      <h1 id="set-title">⚙️ Grown-up Settings</h1>
+      <fieldset>
+        <legend>Challenge level</legend>
+        <label><input type="radio" name="difficulty" value="1" /> 🐣 Gentle <small>(counting to 5, 4 shapes)</small></label>
+        <label><input type="radio" name="difficulty" value="2" /> 🐥 Growing <small>(to 8, + hearts & rectangles)</small></label>
+        <label><input type="radio" name="difficulty" value="3" /> 🦅 Bold <small>(to 12, + diamonds & ovals)</small></label>
+      </fieldset>
+      <fieldset class="voice-set">
+        <legend>Teacher voice</legend>
+        <label for="voice-select">🗣️ Voice</label>
+        <div class="voice-row">
+          <select id="voice-select" aria-describedby="voice-tip"></select>
+          <button id="btn-voice-test" class="btn sky small" type="button">▶ Test</button>
+        </div>
+        <label><input type="checkbox" data-set="voiceSlow" /> 🐢 Speak a little slower (great for 3–4 year olds)</label>
+        <p id="voice-tip" class="hint"></p>
+      </fieldset>
+      <fieldset class="toggles">
+        <legend>Sound & comfort</legend>
+        <label><input type="checkbox" data-set="voice" /> 🗣️ Voice reads everything aloud</label>
+        <label><input type="checkbox" data-set="music" /> 🎵 Music</label>
+        <label><input type="checkbox" data-set="sfx" /> 🔔 Sound effects</label>
+        <label>🔉 Volume <input type="range" id="volume" min="0" max="1" step="0.05" /></label>
+        <label><input type="checkbox" data-set="reducedMotion" /> 🐢 Calm motion</label>
+        <label><input type="checkbox" data-set="highContrast" /> ◐ High contrast</label>
+        <label><input type="checkbox" data-set="bigText" /> 🔠 Bigger text</label>
+      </fieldset>
+      <fieldset>
+        <legend>Zoo save</legend>
+        <p class="hint">Your zoo is saved on this device. Copy the code to move it to another screen.</p>
+        <textarea id="save-code" rows="3" aria-label="Zoo save code"></textarea>
+        <div class="menu-row">
+          <button id="btn-copy" class="btn sky small">📋 Copy code</button>
+          <button id="btn-load" class="btn sun small">📥 Load code</button>
+          <button id="btn-reset" class="btn ghost small">🧹 Start a new zoo</button>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Players</legend>
+        <p class="hint">Tap a name to remove a player who joined by mistake.</p>
+        <ul id="manage-players" class="manage-players"></ul>
+      </fieldset>
+      <div class="menu-row">
+        <button id="btn-fullscreen" class="btn ghost small">⛶ Full screen</button>
+        <button class="btn berry" data-close>Done</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="net-badge" class="net-badge hidden" role="status">Reconnecting…</div>
+
+  <script src="vendor/socket.io.min.js"></script>
+  <script src="vendor/phaser.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/shared/emoji.js"></script>
+  <script src="js/shared/a11y.js"></script>
+  <script src="js/shared/audio.js"></script>
+  <script src="js/shared/speech.js"></script>
+  <script src="js/shared/net.js"></script>
+  <script src="js/shared/shapes.js"></script>
+  <script src="js/shared/remote.js"></script>
+  <script src="js/host/world.js"></script>
+  <script src="js/host/store.js"></script>
+  <script src="js/host/main.js"></script>
+</body>
+</html>
