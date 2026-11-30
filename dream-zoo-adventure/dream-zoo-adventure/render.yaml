@@ -1,0 +1,21 @@
+# Render Blueprint — deploys the realtime game server.
+# Render dashboard → New → Blueprint → pick this repo.
+services:
+  - type: web
+    name: dream-zoo-adventure-server
+    runtime: node
+    rootDir: server
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      # Your GitHub Pages origin (no path, no trailing slash). Comma-separate several.
+      - key: CLIENT_ORIGIN
+        value: https://YOUR-GITHUB-USERNAME.github.io
+      # The frontend lives on GitHub Pages, so the server only serves the API.
+      - key: SERVE_CLIENT
+        value: "false"
