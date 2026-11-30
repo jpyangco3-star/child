@@ -30,8 +30,44 @@
   const getPid = () => { try { return localStorage.getItem(pidKey()); } catch { return null; } };
   const setPid = (id) => { try { localStorage.setItem(pidKey(), id); } catch { /* ignore */ } };
 
+  // ---------- camera (selfie = front, Color Hunt = back) ----------
+  const cam = {
+    stream: null,
+    async start(video, facing) {
+      this.stop();
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('no-camera');
+      this.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing }, width: { ideal: 640 }, height: { ideal: 640 } }, audio: false });
+      video.srcObject = this.stream;
+      await video.play().catch(() => {});
+    },
+    stop() {
+      if (this.stream) this.stream.getTracks().forEach((t) => t.stop());
+      this.stream = null;
+    },
+  };
+
+  /** Centre square of the video → canvas (optionally mirrored, for selfies). */
+  function grab(video, size, mirror = false) {
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const ctx = c.getContext('2d');
+    const vw = video.videoWidth;
+    const vh = video.videoHeight;
+    const side = Math.min(vw, vh);
+    if (mirror) { ctx.translate(size, 0); ctx.scale(-1, 1); }
+    ctx.drawImage(video, (vw - side) / 2, (vh - side) / 2, side, side, 0, 0, size, size);
+    return c;
+  }
+
+  /** My face (or buddy) as HTML, used across the phone screens. */
+  function meHtml(cls = 'av-me') {
+    const ph = S.profile && S.profile.photo;
+    return ph ? `<img class="${cls}" src="${ph}" alt="">` : esc(S.me ? S.me.buddy : (S.profile && S.profile.buddy) || '🐾');
+  }
+
   // ---------- view helpers ----------
   function view(id) {
+    if (id !== 'v-selfie' && id !== 'v-pad') cam.stop();
     $$('.view').forEach((v) => v.classList.toggle('hidden', v.id !== id));
     const h = $('#' + id + ' h1');
     if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
@@ -54,7 +90,7 @@
   }
 
   function setMe() {
-    $('#me').textContent = S.me ? `${S.me.buddy} ${S.me.name}` : '';
+    $('#me').innerHTML = S.me ? `${meHtml()}${esc(S.me.name)}` : '';
   }
 
   // ---------- wake lock keeps the phone awake while playing ----------
@@ -69,7 +105,7 @@
     if (!S.code) { view('v-join'); setTimeout(() => $('#code').focus(), 100); return; }
     if (getPid() && S.profile) return join(); // returning to the same room: straight back in
     if (S.profile) {
-      $('#quick-buddy').textContent = S.profile.buddy;
+      $('#quick-buddy').innerHTML = S.profile.photo ? `<img class="hero-photo" src="${S.profile.photo}" alt="">` : esc(S.profile.buddy);
       $('#quick-h').textContent = `Play as ${S.profile.buddy} ${S.profile.name || 'Friend'}?`;
       view('v-quick');
     } else view('v-buddy');
@@ -104,9 +140,45 @@
     tapFeedback();
     S.profile.name = $('#name').value.trim().slice(0, 12);
     $('#name').blur();
-    view('v-band');
+    openSelfie();
   });
-  $('#btn-skip-name').onclick = () => { tapFeedback(); S.profile.name = ''; view('v-band'); };
+  $('#btn-skip-name').onclick = () => { tapFeedback(); S.profile.name = ''; openSelfie(); };
+
+  // ---------- selfie ----------
+  let pendingSelfie = null;
+  async function openSelfie() {
+    pendingSelfie = null;
+    $('#selfie-buddy').textContent = S.profile.buddy || '';
+    $('#selfie-img').classList.add('hidden');
+    $('#selfie-video').classList.remove('hidden');
+    $('#btn-snap').classList.remove('hidden');
+    $('#btn-use').classList.add('hidden');
+    $('#btn-retake').classList.add('hidden');
+    $('#selfie-msg').textContent = '';
+    view('v-selfie');
+    try {
+      await cam.start($('#selfie-video'), 'user');
+    } catch {
+      $('#selfie-msg').textContent = "We can't use the camera here, so your animal buddy will play for you! 🐾";
+      $('#btn-snap').classList.add('hidden');
+    }
+  }
+  $('#btn-snap').onclick = () => {
+    const v = $('#selfie-video');
+    if (!v.videoWidth) return;
+    tapFeedback();
+    DZ.audio.play('pop');
+    pendingSelfie = grab(v, 128, true).toDataURL('image/jpeg', 0.72);
+    $('#selfie-img').src = pendingSelfie;
+    $('#selfie-img').classList.remove('hidden');
+    v.classList.add('hidden');
+    $('#btn-snap').classList.add('hidden');
+    $('#btn-use').classList.remove('hidden');
+    $('#btn-retake').classList.remove('hidden');
+  };
+  $('#btn-retake').onclick = () => { tapFeedback(); openSelfie(); };
+  $('#btn-use').onclick = () => { tapFeedback(); S.profile.photo = pendingSelfie; cam.stop(); view('v-band'); };
+  $('#btn-skip-selfie').onclick = () => { tapFeedback(); S.profile.photo = null; cam.stop(); view('v-band'); };
 
   $$('.band').forEach((b) => (b.onclick = () => {
     tapFeedback();
@@ -123,7 +195,7 @@
     }
     S.pendingJoin = false;
     const res = await S.socket.call('player:join', {
-      code: S.code, name: S.profile.name, buddy: S.profile.buddy, band: S.profile.band, playerId: getPid(),
+      code: S.code, name: S.profile.name, buddy: S.profile.buddy, band: S.profile.band, playerId: getPid(), photo: S.profile.photo || null,
     });
     if (res.error) {
       if (/couldn't find/i.test(res.error)) {
@@ -152,7 +224,7 @@
   }
 
   function waitScreen(title, sub) {
-    $('#wait-buddy').textContent = S.me ? S.me.buddy : '🐾';
+    $('#wait-buddy').innerHTML = meHtml('hero-photo');
     $('#wait-h').textContent = title;
     $('#wait-sub').textContent = sub;
     view('v-wait');
@@ -194,15 +266,18 @@
       html = p.choices.map((c) => choiceButton(c, `<span class="shape">${DZ.shapes.svg(c.shape, c.color, c.label)}</span><span>${esc(c.label)}</span>`)).join('');
     } else if (p.kind === 'found') {
       box.classList.add('one');
-      if (S.padStep === 0) {
-        const c = p.color;
-        html = `<div class="swatch" style="background:${c.hex};${c.id === 'white' ? 'border-color:#d9d2f2' : ''}" role="img" aria-label="${esc(c.name)}">${c.example}</div>
-          <button class="btn mint action-btn" data-step="found">🙋 I found it!</button>`;
-      } else {
-        $('#pad-h').textContent = 'What did you find?';
-        box.className = 'pad';
-        html = p.choices.map((c) => `<button class="choice cat" data-extra="${esc(c.id)}" data-send="found" aria-label="${esc(c.label)}"><span class="e" aria-hidden="true">${c.emoji}</span><span>${esc(c.label)}</span></button>`).join('');
-      }
+      const c = p.color;
+      html = `<div class="cam-wrap">
+          <video id="hunt-video" playsinline muted autoplay></video>
+          <div class="cam-ring" style="border-color:${c.hex}"></div>
+          <div class="cam-chip"><i style="background:${c.hex}"></i>${esc(c.name.toUpperCase())} ${c.example}</div>
+          <div class="cam-tip">Put the ${esc(c.name.toLowerCase())} thing inside the circle</div>
+        </div>
+        <button class="btn mint action-btn" data-check>📸 Check my color!</button>
+        <div class="manual hidden" id="manual">
+          <p>A grown-up can check: is it really ${esc(c.name.toLowerCase())}?</p>
+          <button class="btn sun action-btn hold" data-manual>✅ Grown-up: press and hold</button>
+        </div>`;
     } else if (p.kind === 'kind') {
       box.classList.add('one');
       if (S.padStep === 0) {
@@ -215,9 +290,58 @@
       }
     }
     box.innerHTML = html;
+    if (p.kind === 'found') startHuntCamera();
+    else cam.stop();
   }
 
+  async function startHuntCamera() {
+    S.huntFails = 0;
+    try {
+      await cam.start($('#hunt-video'), 'environment');
+    } catch {
+      $('.cam-wrap').innerHTML = `<div class="swatch" style="background:${S.pad.color.hex};margin-top:20%">${S.pad.color.example}</div>`;
+      $('[data-check]').classList.add('hidden');
+      $('#manual').classList.remove('hidden');
+      $('#pad-hint').textContent = 'No camera here. Find it, then show a grown-up!';
+    }
+  }
+
+  function huntSamples(video) {
+    const size = 90;
+    const ctx = grab(video, size).getContext('2d');
+    const box = Math.round(size * 0.4); // the centre circle
+    const o = Math.round((size - box) / 2);
+    const d = ctx.getImageData(o, o, box, box).data;
+    const out = [];
+    for (let y = 1; y < box; y += 3) for (let x = 1; x < box; x += 3) {
+      const i = (y * box + x) * 4;
+      out.push([d[i], d[i + 1], d[i + 2]]);
+    }
+    return out;
+  }
+
+  // Grown-up press-and-hold confirm (fallback when there's no camera or colour is tricky).
+  let holdTimer = null;
+  $('#pad').addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('[data-manual]');
+    if (!b) return;
+    b.classList.add('holding');
+    holdTimer = setTimeout(() => { b.classList.remove('holding'); answer('found', { manual: true }, null); }, 1200);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => $('#pad').addEventListener(ev, () => {
+    clearTimeout(holdTimer);
+    $$('[data-manual]').forEach((b) => b.classList.remove('holding'));
+  }));
+
   $('#pad').addEventListener('click', async (e) => {
+    const check = e.target.closest('[data-check]');
+    if (check) {
+      const v = $('#hunt-video');
+      if (!v || !v.videoWidth) return;
+      DZ.audio.play('pop');
+      const photo = grab(v, 112).toDataURL('image/jpeg', 0.6);
+      return answer('found', { samples: huntSamples(v), photo }, null);
+    }
     const step = e.target.closest('[data-step]');
     if (step) {
       tapFeedback();
@@ -243,7 +367,7 @@
       DZ.audio.play('correct');
       DZ.vibrate([40, 60, 40]);
       const cheers = ['Yay! You helped the team!', 'Super! The team got stronger!', 'Wonderful! Thank you, friend!', 'You did it! High five! 🙌'];
-      $('#helped-h').textContent = cheers[Math.floor(Math.random() * cheers.length)];
+      $('#helped-h').textContent = S.pad && S.pad.kind === 'found' ? `Yes! That's ${S.pad.color.name}! 🎉` : cheers[Math.floor(Math.random() * cheers.length)];
       view('v-helped');
     } else if (res.stale) {
       // Round already finished — the celebration screen will arrive.
@@ -252,6 +376,7 @@
       DZ.vibrate(80);
       if (btn) { btn.classList.add('tried', 'wiggle'); btn.setAttribute('aria-disabled', 'true'); }
       $('#pad-hint').textContent = res.hint || "Let's look again!";
+      if (S.pad && S.pad.kind === 'found' && ++S.huntFails >= 3) $('#manual').classList.remove('hidden'); // tricky light? a grown-up can help
       if (res.glow) { const g = $(`[data-choice="${CSS.escape(res.glow)}"]`); if (g) g.classList.add('glow'); }
       DZ.speech.say(res.hint || "Let's look again!", { force: true });
     }

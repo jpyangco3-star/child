@@ -9,6 +9,7 @@
   const rm = () => DZ.settings.reducedMotion;
   const rand = (a, b) => a + Math.random() * (b - a);
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  const DPR = Math.min(2, window.devicePixelRatio || 1); // crisp text/emoji on retina & 4K TVs
   const hex = (n) => '#' + n.toString(16).padStart(6, '0');
 
   class WorldScene extends Phaser.Scene {
@@ -20,12 +21,27 @@
       this.stageItems = [];
     }
 
+    /** Full-colour animal art (bundled SVGs) rendered at high resolution for crisp TV display. */
+    preload() {
+      const px = Math.round(256 * DPR);
+      (DZ.emoji ? DZ.emoji.list : []).forEach((ch) => {
+        this.load.svg('emo_' + DZ.emoji.code(ch), DZ.emoji.url(ch), { width: px, height: px });
+      });
+    }
+
+    /** An animal/buddy picture: full-colour art if available, emoji text otherwise. */
+    art(x, y, ch, size, originY = 0.5) {
+      const key = DZ.emoji && 'emo_' + DZ.emoji.code(ch);
+      if (key && this.textures.exists(key)) return this.add.image(x, y, key).setDisplaySize(size, size).setOrigin(0.5, originY);
+      return this.add.text(x, y, ch, { fontSize: `${size}px`, resolution: DPR, padding: { top: Math.round(size * 0.2) } }).setOrigin(0.5, originY);
+    }
+
     create() {
       this.bg = this.add.graphics().setDepth(0);
-      this.sun = this.add.text(0, 0, '🌞', { fontSize: '90px', padding: { top: 12 } }).setOrigin(0.5).setDepth(1);
+      this.sun = this.add.text(0, 0, '🌞', { fontSize: '90px', resolution: DPR, padding: { top: 12 } }).setOrigin(0.5).setDepth(1);
       this.clouds = [];
       for (let i = 0; i < 5; i++) {
-        this.clouds.push(this.add.text(0, 0, '☁️', { fontSize: `${rand(60, 110)}px`, padding: { top: 12 } }).setOrigin(0.5).setAlpha(0.95).setDepth(1));
+        this.clouds.push(this.add.text(0, 0, '☁️', { fontSize: `${rand(60, 110)}px`, resolution: DPR, padding: { top: 12 } }).setOrigin(0.5).setAlpha(0.95).setDepth(1));
       }
       this.decoLayer = this.add.container(0, 0).setDepth(3);
       this.zooLayer = this.add.container(0, 0).setDepth(4);
@@ -87,7 +103,7 @@
 
     // ---------- zoo animals ----------
     clearZoo() {
-      this.animals.forEach((a) => { this.tweens.killTweensOf(a); a.destroy(); });
+      this.animals.forEach((a) => { this.tweens.killTweensOf(a); if (a.body) this.tweens.killTweensOf(a.body); a.destroy(); });
       this.animals = [];
       this.zooLayer.removeAll(true);
       this.decoLayer.removeAll(true);
@@ -95,14 +111,23 @@
       this.fireflies = [];
     }
 
+    /**
+     * Each animal = a container (walks around its habitat) holding the emoji body
+     * (hops, spins and flips locally). Keeping the two motions separate means a hop
+     * always lands back on the ground, no matter how many times the kids press Dance.
+     */
     makeAnimal(info, x, y, size, bounds) {
-      const t = this.add.text(x, y, info.emoji, { fontSize: `${size}px`, padding: { top: Math.round(size * 0.2) } }).setOrigin(0.5, 1);
-      t.info = info;
-      t.bounds = bounds;
-      this.zooLayer.add(t);
-      this.animals.push(t);
-      if (!rm()) this.wander(t);
-      return t;
+      const c = this.add.container(x, y);
+      const body = this.art(0, 0, info.emoji, size, 1);
+      c.add(body);
+      c.body = body;
+      c.info = info;
+      c.bounds = bounds;
+      c.size = size;
+      this.zooLayer.add(c);
+      this.animals.push(c);
+      if (!rm()) this.wander(c);
+      return c;
     }
 
     wander(t) {
@@ -111,10 +136,9 @@
       const tx = rand(b.x0, b.x1);
       const ty = rand(b.y0, b.y1);
       const dist = Phaser.Math.Distance.Between(t.x, t.y, tx, ty);
-      t.setScale(tx > t.x ? -1 : 1, 1); // emoji face left; flip when walking right
+      t.body.setFlipX(tx > t.x); // animals face left; flip when walking right
       this.tweens.add({
         targets: t, x: tx, y: ty, duration: Math.max(1200, dist * 18), ease: 'Sine.easeInOut', delay: rand(400, 3000),
-        onUpdate: () => t.setDepth(t.y),
         onComplete: () => this.wander(t),
       });
       this.tweens.add({ targets: t, angle: { from: -4, to: 4 }, duration: 260, yoyo: true, repeat: 3 });
@@ -147,8 +171,8 @@
           g.strokeRoundedRect(x0 + 14, H * 0.56, sw - 28, H * 0.4, 40);
           this.zooLayer.add(g);
           const sign = this.add.text(x0 + sw / 2, H * 0.53, `${w.emoji} ${w.name}`, {
-            fontFamily: 'Fredoka, ui-rounded, system-ui, sans-serif', fontSize: `${Math.round(H * 0.032)}px`, color: '#3b2a6b',
-            backgroundColor: '#ffffffdd', padding: { x: 14, y: 6 },
+            fontFamily: 'Fredoka, ui-rounded, system-ui, sans-serif', fontSize: `${Math.round(Math.min(H * 0.032, sw * 0.075))}px`, color: '#3b2a6b',
+            backgroundColor: '#ffffffdd', padding: { x: 14, y: 6 }, resolution: DPR,
           }).setOrigin(0.5);
           this.zooLayer.add(sign);
           const mine = unlocked.filter((a) => a.world === w.id);
@@ -172,7 +196,7 @@
       const { W, H } = this;
       decos.forEach((d, i) => {
         const x = (W / (decos.length + 1)) * (i + 1);
-        const t = this.add.text(x, y, d.emoji, { fontSize: `${Math.round(H * 0.07)}px`, padding: { top: 10 } }).setOrigin(0.5, 1);
+        const t = this.add.text(x, y, d.emoji, { fontSize: `${Math.round(H * 0.07)}px`, resolution: DPR, padding: { top: 10 } }).setOrigin(0.5, 1);
         this.decoLayer.add(t);
         if (!rm()) this.tweens.add({ targets: t, scale: { from: 1, to: 1.06 }, duration: 1400, yoyo: true, repeat: -1, delay: i * 200 });
       });
@@ -189,9 +213,27 @@
 
     // ---------- effects ----------
     emojiAt(x, y, e, size = 60, depth = 20) {
-      const t = this.add.text(x, y, e, { fontSize: `${size}px`, padding: { top: Math.round(size * 0.2) } }).setOrigin(0.5).setDepth(depth);
+      const t = (DZ.emoji && DZ.emoji.has(e) ? this.art(x, y, e, size) : this.add.text(x, y, e, { fontSize: `${size}px`, resolution: DPR, padding: { top: Math.round(size * 0.2) } }).setOrigin(0.5)).setDepth(depth);
       this.fxLayer.add(t);
       return t;
+    }
+
+    /** Selfie (circular texture) if the player took one, otherwise their buddy emoji. Not added to any layer. */
+    makeAvatar(x, y, buddy, id, size) {
+      const key = 'p_' + id;
+      if (id && this.textures.exists(key)) return this.add.image(x, y, key).setDisplaySize(size, size).setDepth(20);
+      return this.art(x, y, buddy, size).setDepth(20);
+    }
+
+    avatarAt(x, y, buddy, id, size) {
+      const a = this.makeAvatar(x, y, buddy, id, size);
+      this.fxLayer.add(a);
+      return a;
+    }
+
+    floatAvatar(x, y, buddy, id, size = 56) {
+      const t = this.avatarAt(x, y, buddy, id, size);
+      this.tweens.add({ targets: t, y: y - 220, alpha: 0, duration: rm() ? 400 : 1800, ease: 'Sine.easeOut', onComplete: () => t.destroy() });
     }
 
     burst(x, y, emojis = ['⭐', '✨', '💛'], count = 10, size = 44) {
@@ -221,10 +263,14 @@
     }
 
     /** A helper's buddy (plus what they found) flies up into the Team Meter. */
-    helper(buddy, show, target) {
+    helper(buddy, show, target, id) {
       const { W, H } = this;
       const x = rand(W * 0.15, W * 0.85);
-      const t = this.emojiAt(x, H + 40, show ? `${buddy}${show}` : buddy, Math.round(H * 0.07));
+      const size = Math.round(H * 0.09);
+      const t = this.add.container(x, H + 60).setDepth(20);
+      t.add(this.makeAvatar(0, 0, buddy, id, size));
+      if (show) t.add(this.add.text(size * 0.7, size * 0.2, show, { fontSize: `${Math.round(size * 0.6)}px`, resolution: DPR, padding: { top: 8 } }).setOrigin(0.5));
+      this.fxLayer.add(t);
       const tx = target ? target.x : W / 2;
       const ty = target ? target.y : H * 0.15;
       this.tweens.add({
@@ -236,23 +282,23 @@
       });
     }
 
-    arrival(buddy) {
+    arrival(buddy, id) {
       const { W, H } = this;
       const x = rand(W * 0.1, W * 0.9);
-      const t = this.emojiAt(x, H + 40, buddy, Math.round(H * 0.09));
+      const t = this.avatarAt(x, H + 60, buddy, id, Math.round(H * 0.12));
       this.tweens.add({ targets: t, y: H * 0.8, duration: 500, ease: 'Back.easeOut', yoyo: true, hold: 900, onComplete: () => t.destroy() });
       this.burst(x, H * 0.8, ['👋', '✨', '💛'], 6, 34);
     }
 
-    cheer(buddy) {
+    cheer(buddy, id) {
       const { W, H } = this;
       const x = rand(W * 0.1, W * 0.9);
       this.floatUp(x, H * 0.9, '💖', Math.round(H * 0.07));
-      this.floatUp(x + 40, H * 0.92, buddy, Math.round(H * 0.05));
+      this.floatAvatar(x + 50, H * 0.92, buddy, id, Math.round(H * 0.07));
     }
 
     // ---------- zoo time interactions ----------
-    zooAction(action, buddy) {
+    zooAction(action, buddy, id) {
       if (!this.animals.length) return;
       const a = pick(this.animals);
       const { H } = this;
@@ -268,14 +314,19 @@
       } else {
         this.burst(rand(this.W * 0.2, this.W * 0.8), H * 0.35, ['⭐', '🎆', '🎇', '✨'], this.hasAnimation('fireworks') ? 18 : 8, 48);
       }
-      this.floatUp(rand(this.W * 0.1, this.W * 0.9), H * 0.95, buddy, 40);
+      this.floatAvatar(rand(this.W * 0.1, this.W * 0.9), H * 0.95, buddy, id, Math.round(H * 0.07));
     }
 
-    hop(t, spin = false) {
-      if (!t.active) return;
-      const y = t.y;
-      this.tweens.add({ targets: t, y: y - 50, duration: 220, yoyo: true, repeat: spin ? 1 : 0, ease: 'Quad.easeOut' });
-      if (spin && !rm()) this.tweens.add({ targets: t, angle: 360, duration: 800, onComplete: () => t.setAngle(0) });
+    hop(animal, spin = false) {
+      const b = animal && animal.body;
+      if (!animal.active || !b || b.hopping) return; // never stack hops
+      b.hopping = true;
+      const height = Math.min(50, animal.size * 0.6);
+      this.tweens.add({
+        targets: b, y: -height, duration: 220, yoyo: true, repeat: spin ? 1 : 0, ease: 'Quad.easeOut',
+        onComplete: () => { b.y = 0; b.hopping = false; },
+      });
+      if (spin && !rm()) this.tweens.add({ targets: b, angle: 360, duration: 800, onComplete: () => b.setAngle(0) });
     }
 
     // ---------- counting stage ----------
@@ -301,7 +352,7 @@
         const tx = startX + c * gap;
         const ty = startY + r * gap;
         this.countSpots.push({ x: tx, y: ty, size });
-        const t = this.add.text(-size, ty, emoji, { fontSize: `${size}px`, padding: { top: Math.round(size * 0.2) } }).setOrigin(0.5);
+        const t = this.art(-size, ty, emoji, size);
         this.stageLayer.add(t);
         this.stageItems.push(t);
         const delay = i * (rm() ? 150 : 750);
@@ -316,7 +367,7 @@
         this.time.delayedCall(i * 350, () => {
           const label = this.add.text(s.x, s.y - s.size * 0.75, String(i + 1), {
             fontFamily: 'Fredoka, ui-rounded, system-ui, sans-serif', fontSize: `${Math.round(s.size * 0.45)}px`, color: '#ffffff',
-            backgroundColor: '#ff5d8f', padding: { x: 12, y: 2 }, fontStyle: 'bold',
+            backgroundColor: '#ff5d8f', padding: { x: 12, y: 2 }, fontStyle: 'bold', resolution: DPR,
           }).setOrigin(0.5).setScale(0);
           this.stageLayer.add(label);
           this.stageItems.push(label);
@@ -354,10 +405,34 @@
     clearStage: () => api.call('clearStage'),
     confetti: (n) => api.call('confetti', n),
     burst: (...a) => api.call('burst', ...a),
-    helper: (b, s, t) => api.call('helper', b, s, t),
-    arrival: (b) => api.call('arrival', b),
-    cheer: (b) => api.call('cheer', b),
-    zooAction: (a, b) => api.call('zooAction', a, b),
+    helper: (b, s, t, id) => api.call('helper', b, s, t, id),
+    arrival: (b, id) => api.call('arrival', b, id),
+    cheer: (b, id) => api.call('cheer', b, id),
+    zooAction: (a, b, id) => api.call('zooAction', a, b, id),
+    /** Turn a selfie into a round, white-bordered texture the world can use. */
+    addPhoto(id, url) {
+      const sc = api.scene;
+      if (!sc || !id) return;
+      const key = 'p_' + id;
+      if (!url) { if (sc.textures.exists(key)) sc.textures.remove(key); return; }
+      const img = new Image();
+      img.onload = () => {
+        const S = 160;
+        const c = document.createElement('canvas');
+        c.width = c.height = S;
+        const x = c.getContext('2d');
+        x.save();
+        x.beginPath(); x.arc(S / 2, S / 2, S / 2 - 5, 0, Math.PI * 2); x.closePath();
+        x.clip();
+        x.drawImage(img, 0, 0, S, S);
+        x.restore();
+        x.beginPath(); x.arc(S / 2, S / 2, S / 2 - 5, 0, Math.PI * 2);
+        x.lineWidth = 8; x.strokeStyle = '#ffffff'; x.stroke();
+        if (sc.textures.exists(key)) sc.textures.remove(key);
+        sc.textures.addCanvas(key, c);
+      };
+      img.src = url;
+    },
     hex,
   };
 

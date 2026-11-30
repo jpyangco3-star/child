@@ -10,7 +10,7 @@
   const S = {
     socket: null, code: null, hostToken: null, catalog: null, zoo: null, players: [], games: [],
     dailyGame: null, dailyClaimed: false, streakBonus: 0, nextGoal: null, settings: { difficulty: 1 },
-    game: null, round: null, lastSay: '', lastMode: null, lastGameId: null, timers: [],
+    game: null, round: null, lastSay: '', lastMode: null, lastGameId: null, timers: [], photos: {},
   };
 
   const GAME_THEME = { colorHunt: 'meadow', animalMatch: 'jungle', countingSafari: 'ocean', shapeExplorer: 'snow', kindnessQuest: 'sky' };
@@ -19,10 +19,14 @@
   // ---------- screen helpers ----------
   const SCREENS = ['scr-start', 'scr-connect', 'scr-lobby', 'scr-picker', 'scr-game', 'scr-zoo'];
   const OVERLAYS = ['ov-intro', 'ov-round', 'ov-summary', 'ov-garden', 'ov-badges', 'ov-settings'];
-  function show(id) { SCREENS.forEach((s) => $('#' + s).classList.toggle('hidden', s !== id)); }
+  function show(id) {
+    SCREENS.forEach((s) => $('#' + s).classList.toggle('hidden', s !== id));
+    S.screen = id;
+    DZ.remote.focusFirst($('#' + id)); // TV remote: the main button is selected and ready for OK
+  }
   function overlay(id) {
     OVERLAYS.forEach((o) => $('#' + o).classList.toggle('hidden', o !== id));
-    if (id) setTimeout(() => { const b = $('#' + id + ' button'); if (b && id !== 'ov-summary') b.focus({ preventScroll: true }); }, 50);
+    if (id && id !== 'ov-intro' && id !== 'ov-round') DZ.remote.focusFirst($('#' + id));
   }
   const closeOverlays = () => overlay(null);
 
@@ -45,18 +49,48 @@
   function later(ms, fn) { const t = setTimeout(fn, ms); S.timers.push(t); return t; }
   function clearLater() { S.timers.forEach(clearTimeout); S.timers = []; }
 
+  const pickOne = (arr) => arr[Math.floor(Math.random() * arr.length)];
   const animal = (id) => S.catalog.animals.find((a) => a.id === id);
   const connectedPlayers = () => S.players.filter((p) => p.connected);
+  /** A player's face: their selfie if they took one, otherwise their animal buddy. */
+  const av = (p, cls = '') => (S.photos[p.id]
+    ? `<img class="av ${cls}" src="${S.photos[p.id]}" alt="">`
+    : `<span class="b" aria-hidden="true">${esc(p.buddy)}</span>`);
+  function setPhoto(id, photo) {
+    if (photo) S.photos[id] = photo; else delete S.photos[id];
+    DZ.world.addPhoto(id, photo);
+  }
 
   // ---------- boot ----------
-  $('#btn-start').addEventListener('click', boot, { once: true });
+  // ---------- start: sound + narrator ----------
+  // Browsers only allow sound after the first press, so: try to start straight away
+  // (works on many TVs and browsers that allow autoplay); otherwise ANY press —
+  // the remote's OK, a key, a click or a tap — opens the zoo with sound on.
+  let booted = false;
+  const startOnAnyPress = (e) => {
+    if (booted || $('#scr-start').classList.contains('hidden')) return;
+    if (e.type === 'keydown' && ['F', 'f'].includes(e.key)) return;
+    boot();
+  };
+  ['keydown', 'pointerdown'].forEach((ev) => document.addEventListener(ev, startOnAnyPress));
+  $('#btn-start').addEventListener('click', boot);
+  (async function tryAutoStart() {
+    const ctx = DZ.audio.unlock();
+    await new Promise((r) => setTimeout(r, 250));
+    if (ctx && ctx.state === 'running') boot();
+    else $('#btn-start').focus({ preventScroll: true });
+  })();
+  // If the TV went to sleep and paused audio, the next press wakes the sound back up.
+  ['keydown', 'pointerdown'].forEach((ev) => document.addEventListener(ev, () => { if (booted) { DZ.audio.unlock(); if (DZ.settings.music) DZ.audio.startMusic(); } }));
 
   async function boot() {
+    if (booted) return;
+    booted = true;
     DZ.audio.unlock();
     DZ.audio.play('join');
     DZ.audio.startMusic();
     show('scr-connect');
-    DZ.speech.say('Welcome to the Dream Zoo!');
+    DZ.speech.say('Hello, friends! Welcome to the Dream Zoo!');
     await DZ.world.init('stage');
     DZ.net.wake();
     const slow = setTimeout(() => {
@@ -101,6 +135,7 @@
     DZ.store.saveHost({ code: S.code, hostToken: S.hostToken });
     DZ.store.saveZoo(S.zoo);
     DZ.world.setCatalog(S.catalog);
+    (res.players || []).forEach((p) => setPhoto(p.id, p.photo));
     $('#qr').src = res.qr;
     const u = new URL(res.joinUrl);
     $('#join-host').textContent = u.host + u.pathname;
@@ -162,7 +197,7 @@
   function renderPlayers() {
     const list = $('#players');
     list.innerHTML = S.players
-      .map((p) => `<li class="${p.connected ? '' : 'off'}"><span class="b" aria-hidden="true">${esc(p.buddy)}</span>${esc(p.name)}</li>`)
+      .map((p) => `<li class="${p.connected ? '' : 'off'}">${av(p)}${esc(p.name)}</li>`)
       .join('');
     const n = connectedPlayers().length;
     $('#player-count').textContent = n === 1 ? '1 friend here' : `${n} friends here`;
@@ -172,7 +207,7 @@
     else if (n === 1) { need.textContent = 'Invite the whole family! (You can also start now.)'; need.classList.remove('hidden'); }
     else need.classList.add('hidden');
     $('#manage-players').innerHTML = S.players
-      .map((p) => `<li><button data-remove="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">${esc(p.buddy)} ${esc(p.name)} ✖</button></li>`)
+      .map((p) => `<li><button data-remove="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">${av(p, 'sm')} ${esc(p.name)} ✖</button></li>`)
       .join('') || '<li class="hint">No players yet.</li>';
   }
 
@@ -235,7 +270,7 @@
     $('#finish-line').classList.toggle('hidden', !d.meterFull);
     $('#ov-round').classList.remove('top');
     renderPrompt(d.prompt);
-    startSun(d.timeLimitMs);
+    renderWaiting(d.waitingFor || []);
     DZ.audio.play('whoosh');
     say(d.say);
   }
@@ -273,19 +308,18 @@
     }
   }
 
-  function startSun(ms) {
-    const sun = $('#sun');
-    sun.style.transition = 'none';
-    sun.style.left = '0%';
-    void sun.offsetWidth;
-    sun.style.transition = `left ${ms}ms linear`;
-    sun.style.left = '100%';
-  }
-
-  function stopSun() {
-    const sun = $('#sun');
-    sun.style.left = getComputedStyle(sun).left;
-    sun.style.transition = 'none';
+  /** Show (kindly) who the team is still waiting for, and give a soft teacher nudge if it takes a while. */
+  function renderWaiting(list) {
+    const box = $('#waiting');
+    clearTimeout(S.nudgeTimer);
+    if (!list.length) { box.innerHTML = ''; return; }
+    box.innerHTML = list.length <= 6
+      ? `<span class="lbl">Waiting for</span>${list.map((p) => `<span class="w">${av(p, 'sm')}${esc(p.name)}</span>`).join('')}`
+      : `<span class="lbl">Waiting for ${list.length} friends… take your time!</span>`;
+    if (list.length <= 3 && S.round) {
+      const names = list.map((p) => p.name).join(' and ');
+      S.nudgeTimer = later(20000, () => DZ.speech.say(`Take your time, ${names}. We are all waiting for you!`, { interrupt: false }));
+    }
   }
 
   function updateMeter(helped, goal, total) {
@@ -306,16 +340,18 @@
     if (!S.round || d.roundId !== S.round.roundId) return;
     S.round.helped = d.helped;
     updateMeter(d.helped, d.goal, d.total);
+    if (d.waitingFor) renderWaiting(d.waitingFor);
     const chip = document.createElement('span');
-    chip.textContent = d.helper.buddy;
+    chip.innerHTML = av(d.helper, 'sm');
     $('#meter-buddies').appendChild(chip);
-    DZ.world.helper(d.helper.buddy, d.extra && d.extra.show && !/^\d+$/.test(d.extra.show) ? d.extra.show : '', meterPoint());
+    DZ.world.helper(d.helper.buddy, d.extra && d.extra.show && !/^\d+$/.test(d.extra.show) ? d.extra.show : '', meterPoint(), d.helper.id);
     DZ.audio.play('correct');
     if (d.extra && (S.round.gameId === 'colorHunt' || S.round.gameId === 'kindnessQuest')) {
       const g = document.createElement('div');
       g.className = 'chip';
       const what = S.round.gameId === 'kindnessQuest' ? `helped ${esc(d.extra.label)}` : `found ${esc(d.extra.label.toLowerCase())}`;
-      g.innerHTML = `<span class="b" aria-hidden="true">${esc(d.helper.buddy)}</span>${esc(d.helper.name)} ${what} <span class="f" aria-hidden="true">${esc(d.extra.flower || d.extra.show)}</span>`;
+      const found = d.extra.photo ? `<img class="found" src="${d.extra.photo}" alt="What ${esc(d.helper.name)} found">` : `<span class="f" aria-hidden="true">${esc(d.extra.flower || d.extra.show)}</span>`;
+      g.innerHTML = `${av(d.helper)}${esc(d.helper.name)} ${what} ${found}`;
       $('#gallery').appendChild(g);
     }
     DZ.announce(`${d.helper.name} helped the team!`);
@@ -326,15 +362,20 @@
     DZ.audio.play('meterFull');
     const p = meterPoint();
     DZ.world.burst(p.x, p.y, ['⭐', '🌟', '✨', '🎉'], 16, 48);
-    DZ.speech.say('Team Meter is full! Anyone else want to help?', { interrupt: false });
+    DZ.speech.say("The Team Meter is full! Let's wait for all our friends.", { interrupt: false });
   }
 
   function onRoundEnd(d) {
     if (!S.round) return;
-    stopSun();
+    renderWaiting([]);
     $('#finish-line').classList.add('hidden');
     const isCount = S.round.prompt.type === 'count';
     const title = d.everyone ? 'Everyone helped! 🎉' : d.meterFull ? 'Team, you did it! 🎉' : 'Great trying, team! 💛';
+    const praise = d.everyone
+      ? pickOne(['Wow, everyone helped! I am so proud of you.', 'Everybody helped! What a wonderful team.', 'Every single friend helped. Give yourselves a big clap!'])
+      : d.meterFull
+        ? pickOne(['Great job, team! You did it together.', 'Hooray! Look what we did together.', 'Well done, friends! That was super teamwork.'])
+        : pickOne(['Good trying, everyone. Let\'s keep going together.', 'Nice try, friends. Every step counts!', 'That was a tricky one. You are doing great!']);
     $('#round-title').textContent = title;
     $('#round-reveal-text').textContent = d.reveal ? d.reveal.say : '';
     let rev = d.reveal ? d.reveal.emoji : '⭐';
@@ -355,12 +396,11 @@
     $('#round-stars').setAttribute('aria-label', `${d.stars} Dream ${d.stars === 1 ? 'star' : 'stars'}`);
     if (d.meterFull) DZ.world.confetti(d.everyone ? 80 : 50);
     renderDots(S.round.index + 1, S.round.rounds);
-    say(`${title.replace(/[^\w\s,!']/g, '')} ${d.reveal ? d.reveal.say : ''}`);
+    say(`${praise} ${d.reveal ? d.reveal.say : ''}`);
   }
 
   function onGameEnd(d) {
     clearLater();
-    stopSun();
     S.zoo = d.zoo;
     S.nextGoal = d.nextGoal;
     S.streakBonus = 0;
@@ -445,9 +485,24 @@
     $$('input[name=difficulty]').forEach((r) => (r.checked = Number(r.value) === S.settings.difficulty));
     $$('[data-set]').forEach((c) => (c.checked = !!DZ.settings[c.dataset.set]));
     $('#volume').value = DZ.settings.volume;
+    renderVoices();
     $('#save-code').value = DZ.store.toCode(S.zoo);
     renderPlayers();
     overlay('ov-settings');
+  }
+
+  const VOICE_SAMPLE = "Hello, friends! I'm your Dream Zoo teacher. Are you ready to play together? Let's go!";
+
+  function renderVoices() {
+    const sel = $('#voice-select');
+    const list = DZ.speech.list();
+    const current = DZ.speech.current();
+    sel.innerHTML = list.length
+      ? list.map((v) => `<option value="${esc(v.name)}" ${current && current.name === v.name ? 'selected' : ''}>${esc(v.label)}</option>`).join('')
+      : '<option value="">No voices found on this device</option>';
+    $('#voice-tip').textContent = DZ.speech.bestIsNatural()
+      ? 'Voices marked ★ sound the most like a real person.'
+      : 'Tip: for the most natural teacher voice, open the TV page in Microsoft Edge (free "Natural" voices), or use a Mac/iPad with an Enhanced voice installed.';
   }
 
   function twoTap(btn, label, action) {
@@ -461,29 +516,42 @@
   // ---------- socket wiring ----------
   function wireSocket() {
     const s = S.socket;
-    s.on('room:players', (players) => { S.players = players; renderPlayers(); });
+    s.on('room:players', (players) => {
+      const before = connectedPlayers().length;
+      S.players = players;
+      renderPlayers();
+      // First friend joined: the big Dream Journey button is now ready — select it for the remote.
+      if (before === 0 && connectedPlayers().length > 0 && S.screen === 'scr-lobby') $('#btn-journey').focus({ preventScroll: true });
+    });
     s.on('player:arrived', (p) => {
+      setPhoto(p.id, p.photo);
+      renderPlayers();
       DZ.audio.play('join');
-      DZ.world.arrival(p.buddy);
+      DZ.world.arrival(p.buddy, p.id);
       if (!$('#scr-lobby').classList.contains('hidden') && connectedPlayers().length <= 10) DZ.speech.say(`Hello, ${p.name}!`, { interrupt: false });
       DZ.announce(`${p.name} joined the team`);
     });
-    s.on('player:cheer', (p) => { DZ.world.cheer(p.buddy); DZ.audio.play('heart'); });
+    s.on('player:cheer', (p) => { DZ.world.cheer(p.buddy, p.id); DZ.audio.play('heart'); });
     s.on('game:intro', onIntro);
     s.on('round:start', onRoundStart);
     s.on('round:progress', onProgress);
     s.on('round:meterFull', onMeterFull);
+    s.on('round:waiting', (d) => {
+      if (!S.round || d.roundId !== S.round.roundId) return;
+      renderWaiting(d.waitingFor);
+      if (S.round.goal) updateMeter(S.round.helped, S.round.goal, d.total);
+    });
     s.on('round:end', onRoundEnd);
     s.on('game:end', onGameEnd);
     s.on('zoo:open', openZoo);
-    s.on('zoo:action', (d) => { DZ.world.zooAction(d.action, d.buddy); DZ.audio.play(d.action === 'dance' ? 'correct' : 'pop'); });
+    s.on('zoo:action', (d) => { DZ.world.zooAction(d.action, d.buddy, d.id); DZ.audio.play(d.action === 'dance' ? 'correct' : 'pop'); });
     s.on('room:lobby', (d) => { if (d && d.zoo) S.zoo = d.zoo; if (d && 'nextGoal' in d) S.nextGoal = d.nextGoal; renderLobby(); });
     s.on('room:settings', (st) => { S.settings = st; });
   }
 
   // ---------- UI events ----------
   $('#btn-journey').onclick = () => start('journey');
-  $('#btn-pick').onclick = () => { DZ.audio.play('tap'); show('scr-picker'); DZ.speech.say('Which game shall we play?'); setTimeout(() => $('.game-card') && $('.game-card').focus(), 50); };
+  $('#btn-pick').onclick = () => { DZ.audio.play('tap'); show('scr-picker'); DZ.speech.say('Which game shall we play?'); };
   $('#btn-zoo').onclick = () => start('zoo');
   $('#btn-garden').onclick = openGarden;
   $('#btn-zoo-garden').onclick = openGarden;
@@ -491,7 +559,7 @@
   $('#btn-settings').onclick = openSettings;
   $('#game-grid').addEventListener('click', (e) => { const b = e.target.closest('[data-game]'); if (b) start('single', b.dataset.game); });
   $$('[data-back]').forEach((b) => (b.onclick = () => renderLobby()));
-  $$('[data-close]').forEach((b) => (b.onclick = () => { DZ.audio.play('tap'); closeOverlays(); }));
+  $$('[data-close]').forEach((b) => (b.onclick = () => { DZ.audio.play('tap'); closeOverlays(); DZ.remote.focusFirst($('#' + S.screen)); }));
   $('#btn-repeat').onclick = () => DZ.speech.say(S.lastSay);
   $('#btn-skip').onclick = () => S.socket.call('host:skip');
   $('#btn-home').onclick = () => S.socket.call('host:home');
@@ -507,6 +575,12 @@
     if (c.dataset.set === 'music') (c.checked ? DZ.audio.startMusic() : DZ.audio.stopMusic());
     if (c.dataset.set === 'reducedMotion' && DZ.world.scene) DZ.world.setView({});
   }));
+  $('#voice-select').onchange = (e) => {
+    DZ.settings.voiceName = e.target.value;
+    DZ.saveSettings();
+    DZ.speech.say(VOICE_SAMPLE, { force: true });
+  };
+  $('#btn-voice-test').onclick = () => DZ.speech.say(VOICE_SAMPLE, { force: true });
   $('#volume').oninput = (e) => { DZ.audio.setVolume(Number(e.target.value)); DZ.saveSettings(); };
   $('#btn-copy').onclick = async () => {
     const ta = $('#save-code');
@@ -531,8 +605,13 @@
   document.addEventListener('keydown', (e) => {
     if (e.target.matches('input, textarea')) return;
     if (e.key === 'f' || e.key === 'F') toggleFullscreen();
-    if (e.key === 'Escape' && !$('#ov-garden').classList.contains('hidden')) closeOverlays();
-    if (e.key === 'Escape' && !$('#ov-badges').classList.contains('hidden')) closeOverlays();
-    if (e.key === 'Escape' && !$('#ov-settings').classList.contains('hidden')) closeOverlays();
+  });
+  // Remote "Back" button: close a pop-up, or step back one screen. Never quits a game by accident.
+  DZ.remote.onBack(() => {
+    const open = ['ov-garden', 'ov-badges', 'ov-settings'].find((o) => !$('#' + o).classList.contains('hidden'));
+    if (open) { closeOverlays(); DZ.remote.focusFirst($('#' + S.screen)); return true; }
+    if (S.screen === 'scr-picker') { renderLobby(); return true; }
+    if (S.screen === 'scr-zoo') { S.socket.call('host:home'); return true; }
+    return true; // swallow Back during games / lobby so the browser doesn't leave the page
   });
 })();

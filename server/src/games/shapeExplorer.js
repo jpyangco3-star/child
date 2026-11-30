@@ -11,7 +11,6 @@ module.exports = {
   title: 'Shape Explorer',
   emoji: '🔷',
   kind: 'choice',
-  timeLimitMs: 35000,
   goalRatio: 0.6,
   howTo: 'Look at the picture on the TV. What shape is it? Tap the shape!',
 

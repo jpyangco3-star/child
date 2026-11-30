@@ -11,7 +11,6 @@ module.exports = {
   title: 'Kindness Quest',
   emoji: '💛',
   kind: 'action',
-  timeLimitMs: 75000,
   goalRatio: 0.6,
   howTo: 'Listen to the kindness card. Go and do the kind thing. Then tap I did it!',
 

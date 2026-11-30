@@ -57,6 +57,24 @@
       <button id="btn-skip-name" class="btn ghost">Skip</button>
     </section>
 
+    <!-- Selfie -->
+    <section id="v-selfie" class="view hidden" aria-labelledby="selfie-h">
+      <h1 id="selfie-h">Smile for a selfie! 📸</h1>
+      <p class="sub">Your picture will show on the TV while we play.</p>
+      <div class="selfie-frame">
+        <video id="selfie-video" playsinline muted autoplay></video>
+        <img id="selfie-img" class="hidden" alt="Your selfie" />
+        <span id="selfie-buddy" class="selfie-buddy" aria-hidden="true"></span>
+      </div>
+      <p id="selfie-msg" class="hint-msg" role="status"></p>
+      <div class="selfie-btns">
+        <button id="btn-snap" class="btn berry big">📸 Snap!</button>
+        <button id="btn-use" class="btn mint big hidden">👍 Use it</button>
+        <button id="btn-retake" class="btn ghost hidden">🔄 Take again</button>
+      </div>
+      <button id="btn-skip-selfie" class="btn ghost small">Skip: use my animal buddy</button>
+    </section>
+
     <!-- Age band -->
     <section id="v-band" class="view hidden" aria-labelledby="band-h">
       <h1 id="band-h">What kind of explorer are you?</h1>
@@ -139,11 +157,13 @@
 
   <script src="vendor/socket.io.min.js"></script>
   <script src="js/config.js"></script>
+  <script src="js/shared/emoji.js"></script>
   <script src="js/shared/a11y.js"></script>
   <script src="js/shared/audio.js"></script>
   <script src="js/shared/speech.js"></script>
   <script src="js/shared/net.js"></script>
   <script src="js/shared/shapes.js"></script>
+  <script src="js/shared/remote.js"></script>
   <script src="js/controller/main.js"></script>
 </body>
 </html>

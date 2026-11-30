@@ -41,7 +41,7 @@
         <div class="big" aria-hidden="true">📺</div>
         <h2 id="tv-h">Start on the big screen</h2>
         <p>Open this on a TV, laptop or tablet everyone can see.</p>
-        <a class="btn berry" href="host.html">Start the Zoo</a>
+        <a class="btn berry" href="host.html" autofocus>Start the Zoo</a>
       </section>
       <section class="card choice" aria-labelledby="ph-h">
         <div class="big" aria-hidden="true">📱</div>
@@ -61,6 +61,8 @@
     <footer>No ads · No purchases · No competition · Ages 3–8 with a grown-up</footer>
   </main>
   <script src="js/config.js"></script>
+  <script src="js/shared/emoji.js"></script>
+  <script src="js/shared/remote.js"></script>
   <script>
     // Wake the server early (Render's free tier sleeps when idle).
     fetch(window.DZ_CONFIG.SERVER_URL + '/health').catch(() => {});

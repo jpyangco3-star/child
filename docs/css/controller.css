@@ -58,7 +58,9 @@ body.phone {
 .choice .e { font-size: 64px; line-height: 1.1; }
 .choice .n { font-size: 56px; font-weight: 800; line-height: 1; }
 .choice .shape { width: 84px; height: 84px; }
-.choice.tried { opacity: .45; }
+.choice.tried { box-shadow: 0 0 0 4px #ffd6e2, 0 7px 0 rgba(59,42,107,.14); background: #fff5f8; }
+.choice.tried::after { content: '🔁'; position: absolute; top: 8px; right: 10px; font-size: 22px; }
+.choice { position: relative; }
 .choice.glow { animation: glow 1s infinite; background: #fff8d6; }
 .pad.two-big .choice { min-height: 170px; }
 .pad.two-big .choice .e { font-size: 88px; }
@@ -100,3 +102,64 @@ h1[tabindex="-1"]:focus { outline: none; box-shadow: none; }
 .pad { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .pad.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .choice { min-width: 0; }
+
+/* ----- Selfie & camera ----- */
+.selfie-frame { position: relative; width: min(64vw, 260px); aspect-ratio: 1; border-radius: 50%; overflow: hidden; border: 8px solid #fff; box-shadow: var(--shadow); background: #f1ebff; }
+.selfie-frame video, .selfie-frame img { width: 100%; height: 100%; object-fit: cover; }
+#selfie-video { transform: scaleX(-1); }
+.selfie-buddy { position: absolute; right: 4%; bottom: 4%; font-size: 48px; filter: drop-shadow(0 3px 3px rgba(0,0,0,.25)); }
+.selfie-btns { display: flex; flex-direction: column; gap: 10px; align-items: center; }
+.me img, .av-me { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; vertical-align: middle; border: 3px solid #fff; margin-right: 6px; }
+.hero-photo { width: 140px; height: 140px; border-radius: 50%; object-fit: cover; border: 8px solid #fff; box-shadow: var(--shadow); }
+
+.cam-wrap { position: relative; width: min(82vw, 340px); aspect-ratio: 1; margin: 0 auto; border-radius: 32px; overflow: hidden; background: #2b2d42; box-shadow: var(--shadow); }
+.cam-wrap video { width: 100%; height: 100%; object-fit: cover; }
+.cam-ring { position: absolute; left: 30%; top: 30%; width: 40%; height: 40%; border-radius: 50%; border: 8px solid; box-shadow: 0 0 0 4px #fff, 0 0 0 999px rgba(0,0,0,.18); }
+.cam-chip { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); background: #fff; border-radius: 999px; padding: 4px 14px 4px 6px; display: flex; align-items: center; gap: 8px; font-weight: 800; white-space: nowrap; }
+.cam-chip i { width: 28px; height: 28px; border-radius: 50%; display: inline-block; border: 3px solid #3b2a6b22; }
+.cam-tip { position: absolute; bottom: 10px; left: 0; right: 0; text-align: center; color: #fff; font-weight: 700; text-shadow: 0 2px 4px rgba(0,0,0,.6); font-size: .85em; }
+.hold { position: relative; overflow: hidden; }
+.hold::after { content: ''; position: absolute; inset: 0; width: 0; background: rgba(255,255,255,.45); }
+.hold.holding::after { width: 100%; transition: width 1.2s linear; }
+.manual { display: flex; flex-direction: column; gap: 10px; align-items: center; }
+.manual p { margin: 0; font-weight: 700; }
+
+/* ===== Responsive phone/tablet controller ===== */
+@media (max-height: 560px) and (orientation: landscape) {
+  .hero-emoji { font-size: 64px; }
+  .view h1 { font-size: 1.3em; }
+  .view { gap: 8px; padding-top: 4px; }
+  .selfie-frame { width: min(40vh, 200px); }
+  .cam-wrap { width: min(62vh, 300px); }
+  .choice { min-height: 96px; }
+  .choice .e { font-size: 48px; }
+  .zoo-btn { min-height: 96px; }
+  .buddy-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); max-width: 720px; }
+  .band-grid { flex-direction: row; max-width: 900px; }
+  .band { grid-template-columns: 1fr; text-align: center; }
+  .band .e { grid-row: auto; }
+}
+@media (min-width: 700px) {
+  body.phone { font-size: calc(22px * var(--text-scale)); }
+  .buddy-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); max-width: 640px; }
+  .cam-wrap { width: min(60vw, 420px); }
+  .selfie-frame { width: min(40vw, 320px); }
+}
+/* Tablets: use the bigger screen for bigger buttons */
+@media (min-width: 700px) and (min-height: 700px) {
+  #v-pad { justify-content: center; }
+  .pad, .pad-head { max-width: min(92vw, 900px); }
+  .choice { min-height: 220px; border-radius: 36px; }
+  .choice .e { font-size: 110px; }
+  .choice .n { font-size: 90px; }
+  .choice .shape { width: 140px; height: 140px; }
+  .pad.two-big .choice { min-height: 280px; }
+  .pad.two-big .choice .e { font-size: 140px; }
+  .dots { grid-template-columns: repeat(5, 18px); }
+  .dots i { width: 18px; height: 18px; }
+  .zoo-pad { max-width: 760px; }
+  .zoo-btn { min-height: 220px; }
+  .zoo-btn span { font-size: 100px; }
+  .hero-emoji { font-size: 150px; }
+  .action-btn { min-height: 150px; }
+}

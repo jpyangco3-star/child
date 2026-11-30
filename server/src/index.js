@@ -130,15 +130,15 @@ io.on('connection', (socket) => {
   });
 
   // ======== PHONE / PLAYER ========
-  on('player:join', ({ code, name, buddy, band, playerId }, cb) => {
+  on('player:join', ({ code, name, buddy, band, playerId, photo }, cb) => {
     const room = rooms.get(code);
     if (!room) return reply(cb, { error: "We couldn't find that zoo. Check the letters on the TV!" });
     if (ctx.room && ctx.room !== room && ctx.playerId) ctx.room.playerDisconnected(socket.id);
-    const res = room.join(socket, { name, buddy, band, playerId });
+    const res = room.join(socket, { name, buddy, band, playerId, photo });
     if (res.error) return reply(cb, res);
     Object.assign(ctx, { role: 'player', room, playerId: res.player.id });
     const p = res.player;
-    reply(cb, { ok: true, player: { id: p.id, name: p.name, buddy: p.buddy, band: p.band }, code: room.code, hostOnline: !!room.hostSocketId, state: room.stateFor(p) });
+    reply(cb, { ok: true, player: { id: p.id, name: p.name, buddy: p.buddy, band: p.band, hasPhoto: !!p.photo }, code: room.code, hostOnline: !!room.hostSocketId, state: room.stateFor(p) });
   });
 
   on('player:answer', ({ roundId, choiceId, extra }, cb) => {

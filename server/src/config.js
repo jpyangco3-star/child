@@ -19,11 +19,13 @@ module.exports = {
   ROOM_IDLE_MS: int(process.env.ROOM_IDLE_MINUTES, 30) * 60 * 1000,
   PLAYER_GRACE_MS: 2 * 60 * 1000, // keep a disconnected player's slot this long
   ROUNDS_PER_GAME: int(process.env.ROUNDS_PER_GAME, 4),
+  // Rounds wait for EVERY player. This is only a safety net (e.g. a phone left in a pocket);
+  // grown-ups can also press ⏭ on the TV. Set ROUND_SAFETY_MINUTES=0 to wait forever.
+  ROUND_SAFETY_MS: int(process.env.ROUND_SAFETY_MINUTES, 5) * 60 * 1000,
   // TIME_SCALE < 1 speeds everything up (used by the automated tests).
   TIMING: scale({
     introMs: 4500,
     roundEndMs: 4000,
-    finishLineMs: 5000, // after the Team Meter fills, others still get a moment to help
     betweenGamesMs: 7000,
   }),
 };

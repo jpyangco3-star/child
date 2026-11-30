@@ -61,7 +61,7 @@ p { line-height: 1.4; }
 .btn:hover { filter: brightness(1.06); }
 .btn:active { transform: translateY(4px) scale(0.98); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.18); }
 .btn:focus-visible, button:focus-visible, input:focus-visible, a:focus-visible { outline: none; box-shadow: var(--focus); }
-.btn[disabled] { opacity: 0.5; cursor: default; }
+.btn[disabled] { background: #ddd6ee !important; color: #6a5a9a !important; box-shadow: none; cursor: default; } /* no fading: icons stay full colour */
 .btn.berry { background: var(--berry); }
 .btn.mint { background: var(--mint); color: #134e3a; }
 .btn.sun { background: var(--sun); color: #5a3b00; }
@@ -97,3 +97,18 @@ p { line-height: 1.4; }
 
 /* ----- Shape icons ----- */
 .shape-svg { width: 100%; height: 100%; }
+
+/* ===== TV remote highlight: big and bright so the whole family can see what's selected ===== */
+.using-remote :focus {
+  outline: none !important;
+  box-shadow: 0 0 0 5px #fff, 0 0 0 11px #ff5d8f, 0 10px 30px rgba(255, 93, 143, 0.45) !important;
+  transform: scale(1.06);
+  position: relative;
+  z-index: 5;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.using-remote .reduced-motion :focus, .reduced-motion.using-remote :focus { transform: none; }
+.using-remote input[type=checkbox]:focus, .using-remote input[type=radio]:focus { transform: scale(1.25); }
+
+/* Full-colour animal art (replaces system emoji): sized like the text around it */
+img.emo { height: 1em; width: 1em; vertical-align: -0.14em; display: inline-block; object-fit: contain; pointer-events: none; }

@@ -11,7 +11,6 @@ module.exports = {
   title: 'Counting Safari',
   emoji: '🔢',
   kind: 'choice',
-  timeLimitMs: 40000,
   goalRatio: 0.6,
   howTo: 'Count the animals on the TV. Then tap the right number!',
 

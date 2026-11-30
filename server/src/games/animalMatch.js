@@ -12,7 +12,6 @@ module.exports = {
   title: 'Animal Match',
   emoji: '🐾',
   kind: 'choice',
-  timeLimitMs: 35000,
   goalRatio: 0.6,
   howTo: 'Listen to the clue on the TV. Then tap the animal that matches!',
 

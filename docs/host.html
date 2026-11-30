@@ -19,8 +19,8 @@
       <div class="mega bob" aria-hidden="true">🦁</div>
       <h1>Dream Zoo Adventure</h1>
       <p>Turn the sound on and gather the family!</p>
-      <button id="btn-start" class="btn berry huge">🔊 Open the Dream Zoo</button>
-      <p class="hint">Tip: show this screen on a TV and press <kbd>F</kbd> for full screen.</p>
+      <button id="btn-start" class="btn berry huge" autofocus data-autofocus>🔊 Open the Dream Zoo</button>
+      <p class="hint">📺 On a TV remote, just press <b>OK</b>. On a computer, press any key or click. Press <kbd>F</kbd> for full screen.</p>
     </div>
   </section>
 
@@ -60,7 +60,7 @@
         </div>
 
         <div class="menu" role="group" aria-label="What shall we play?">
-          <button id="btn-journey" class="btn berry huge menu-main">🚀 Dream Journey <small>all 5 games</small></button>
+          <button id="btn-journey" class="btn berry huge menu-main" data-autofocus>🚀 Dream Journey <small>all 5 games</small></button>
           <div class="menu-row">
             <button id="btn-pick" class="btn sky">🎮 Pick a Game</button>
             <button id="btn-zoo" class="btn mint">🦁 Visit the Zoo</button>
@@ -100,14 +100,14 @@
     <div class="meter-wrap" aria-live="polite">
       <div class="meter-label"><span>🤝 Team Meter</span> <strong id="meter-text">0 / 0</strong></div>
       <div class="meter"><div id="meter-fill" class="meter-fill"></div><div id="meter-buddies" class="meter-buddies"></div></div>
-      <div id="finish-line" class="finish-line hidden">🎉 Meter full! Anyone else want to help?</div>
+      <div id="finish-line" class="finish-line hidden">🎉 Team Meter full! Let's wait for every friend…</div>
     </div>
 
     <div id="prompt" class="prompt"></div>
     <div id="gallery" class="gallery" aria-label="What the team found"></div>
 
     <footer class="game-bottom">
-      <div class="sun-track" aria-hidden="true"><span id="sun" class="sun-icon">🌞</span></div>
+      <div id="waiting" class="waiting" aria-live="polite"></div>
       <p id="caption" class="caption"></p>
     </footer>
   </section>
@@ -140,7 +140,7 @@
       <div id="unlocks" class="unlocks" aria-live="polite"></div>
       <p id="sum-next" class="path-text"></p>
       <div id="sum-buttons" class="menu-row">
-        <button id="btn-again" class="btn berry">🔁 Play again</button>
+        <button id="btn-again" class="btn berry" data-autofocus>🔁 Play again</button>
         <button id="btn-sum-zoo" class="btn mint">🦁 See our Zoo</button>
         <button id="btn-sum-home" class="btn ghost">🏠 Home</button>
       </div>
@@ -155,7 +155,7 @@
       <div id="zoo-stats" class="zoo-stats"></div>
       <div class="menu-row">
         <button id="btn-zoo-garden" class="btn sun small">🌷 Garden</button>
-        <button id="btn-zoo-back" class="btn ghost small">⬅ Back</button>
+        <button id="btn-zoo-back" class="btn ghost small" data-autofocus>⬅ Back</button>
       </div>
     </header>
     <p class="zoo-tip card">📱 Use your phones to <b>feed</b>, <b>pet</b> and <b>dance</b> with the animals!</p>
@@ -186,6 +186,16 @@
         <label><input type="radio" name="difficulty" value="1" /> 🐣 Gentle <small>(counting to 5, 4 shapes)</small></label>
         <label><input type="radio" name="difficulty" value="2" /> 🐥 Growing <small>(to 8, + hearts & rectangles)</small></label>
         <label><input type="radio" name="difficulty" value="3" /> 🦅 Bold <small>(to 12, + diamonds & ovals)</small></label>
+      </fieldset>
+      <fieldset class="voice-set">
+        <legend>Teacher voice</legend>
+        <label for="voice-select">🗣️ Voice</label>
+        <div class="voice-row">
+          <select id="voice-select" aria-describedby="voice-tip"></select>
+          <button id="btn-voice-test" class="btn sky small" type="button">▶ Test</button>
+        </div>
+        <label><input type="checkbox" data-set="voiceSlow" /> 🐢 Speak a little slower (great for 3–4 year olds)</label>
+        <p id="voice-tip" class="hint"></p>
       </fieldset>
       <fieldset class="toggles">
         <legend>Sound & comfort</legend>
@@ -224,11 +234,13 @@
   <script src="vendor/socket.io.min.js"></script>
   <script src="vendor/phaser.min.js"></script>
   <script src="js/config.js"></script>
+  <script src="js/shared/emoji.js"></script>
   <script src="js/shared/a11y.js"></script>
   <script src="js/shared/audio.js"></script>
   <script src="js/shared/speech.js"></script>
   <script src="js/shared/net.js"></script>
   <script src="js/shared/shapes.js"></script>
+  <script src="js/shared/remote.js"></script>
   <script src="js/host/world.js"></script>
   <script src="js/host/store.js"></script>
   <script src="js/host/main.js"></script>

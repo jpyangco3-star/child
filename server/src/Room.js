@@ -7,6 +7,7 @@ const { makeId, sanitizeName } = require('./util');
 const { BUDDIES } = require('./content');
 
 const BANDS = ['little', 'middle', 'big'];
+const PHOTO_RE = /^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/;
 
 /**
  * A Room = one TV + up to 30 phones. Phases:
@@ -60,8 +61,10 @@ class Room {
     return [...this.players.values()].filter((p) => p.connected);
   }
 
-  publicPlayers() {
-    return [...this.players.values()].map(({ id, name, buddy, band, connected }) => ({ id, name, buddy, band, connected }));
+  /** Photos are big, so the frequent player-list broadcast leaves them out; the TV caches them by id. */
+  publicPlayers(withPhotos = false) {
+    return [...this.players.values()].map(({ id, name, buddy, band, connected, photo }) =>
+      (withPhotos ? { id, name, buddy, band, connected, photo: photo || null } : { id, name, buddy, band, connected }));
   }
 
   broadcastPlayers() {
@@ -69,7 +72,7 @@ class Room {
   }
 
   /** Join or rejoin. Returns { player } or { error }. */
-  join(socket, { name, buddy, band, playerId }) {
+  join(socket, { name, buddy, band, playerId, photo }) {
     this.touch();
     let player = playerId ? this.players.get(String(playerId)) : null;
     if (!player) {
@@ -85,12 +88,16 @@ class Room {
     player.name = sanitizeName(name) || player.name || 'Friend';
     player.buddy = BUDDIES.includes(buddy) ? buddy : player.buddy || BUDDIES[this.players.size % BUDDIES.length];
     player.band = BANDS.includes(band) ? band : player.band || 'middle';
+    // Selfie avatar: kept in memory only for this room, never written to disk.
+    if (photo === null) player.photo = null;
+    else if (typeof photo === 'string' && photo.length < 30000 && PHOTO_RE.test(photo)) player.photo = photo;
     player.socketId = socket.id;
     player.connected = true;
     player.leftAt = null;
     socket.join(this.channel + ':players');
     this.broadcastPlayers();
-    this.toHost('player:arrived', { id: player.id, name: player.name, buddy: player.buddy });
+    this.toHost('player:arrived', { id: player.id, name: player.name, buddy: player.buddy, photo: player.photo || null });
+    if (this.engine) setTimeout(() => this.engine && this.engine.checkRoundEnd(), 0);
     return { player };
   }
 
@@ -163,7 +170,7 @@ class Room {
       code: this.code,
       phase: this.phase,
       zoo: this.zoo,
-      players: this.publicPlayers(),
+      players: this.publicPlayers(true),
       settings: this.settings,
       dailyGame: this.dailyGame,
       dailyClaimed: this.dailyClaimed,

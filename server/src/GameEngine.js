@@ -6,8 +6,9 @@
  *
  * Cooperative loop per round:
  *   prompt → each player's first correct answer fills the shared Team Meter →
- *   meter full opens a short "finish line" so everyone can still help →
- *   round ends (meter full / everyone helped / gentle timer) → ALWAYS celebrated.
+ *   the round WAITS until every connected player has chosen (wrong taps can retry,
+ *   with a hint glow after two tries) → everyone celebrates together.
+ *   Grown-ups can skip with ⏭; a long safety limit prevents a stuck room.
  */
 const config = require('./config');
 const gamesRegistry = require('./games');
@@ -113,12 +114,14 @@ class GameEngine {
       say: data.say,
       goal: this.round.goal,
       total,
-      timeLimitMs: g.timeLimitMs,
+      waitingFor: this.waitingFor(),
     };
     this.room.toHost('round:start', this.lastRoundStart);
     for (const p of this.room.connectedPlayers()) this.sendPad(p);
 
-    this.round.timer = this.later(Math.round(g.timeLimitMs * config.TIME_SCALE), () => this.endRound('time'));
+    if (config.ROUND_SAFETY_MS > 0) {
+      this.round.timer = this.later(Math.round(config.ROUND_SAFETY_MS * config.TIME_SCALE), () => this.endRound('time'));
+    }
   }
 
   padFor(player) {
@@ -144,14 +147,15 @@ class GameEngine {
     const entry = r.helped.get(player.id) || { tries: 0, ok: false };
     if (entry.ok) return { ok: true, already: true };
 
-    const result = r.data.check(String(choiceId || ''), typeof extra === 'string' ? extra.slice(0, 20) : undefined);
+    const ex = typeof extra === 'string' ? extra.slice(0, 20) : extra && typeof extra === 'object' ? extra : undefined;
+    const result = r.data.check(String(choiceId || ''), ex);
     entry.tries += 1;
     r.helped.set(player.id, entry);
 
     if (!result.ok) {
       // Gentle scaffolding: after two tries the right answer softly glows on that phone.
       const glow = entry.tries >= 2 && r.data.answerId ? r.data.answerId : null;
-      return { ok: false, hint: result.hint || "Let's look again!", glow };
+      return { ok: false, hint: result.hint || "Let's look again!", glow, seen: result.seen, tries: entry.tries };
     }
 
     entry.ok = true;
@@ -170,9 +174,17 @@ class GameEngine {
       total: this.room.connectedPlayers().length,
       helper: { id: player.id, name: player.name, buddy: player.buddy },
       extra: result.tvExtra || null,
+      waitingFor: this.waitingFor(),
     });
     this.checkRoundEnd();
     return { ok: true };
+  }
+
+  /** Who still needs to choose (shown gently on the TV). */
+  waitingFor() {
+    const r = this.round;
+    if (!r) return [];
+    return this.room.connectedPlayers().filter((p) => !r.helped.get(p.id)?.ok).map((p) => ({ id: p.id, name: p.name, buddy: p.buddy }));
   }
 
   helpedCount() {
@@ -181,19 +193,18 @@ class GameEngine {
     return n;
   }
 
-  /** Called after answers and whenever players join/leave. */
+  /** Called after answers and whenever players join/leave. The round only ends when everyone has chosen. */
   checkRoundEnd() {
     const r = this.round;
     if (!r || r.ended || this.room.phase !== 'round') return;
-    const helped = this.helpedCount();
     const connected = this.room.connectedPlayers();
     const everyone = connected.length > 0 && connected.every((p) => r.helped.get(p.id)?.ok);
-    if (everyone) return this.endRound('everyone');
-    if (!r.meterFull && helped >= r.goal) {
+    if (everyone) return this.later(900, () => this.endRound('everyone')); // a beat to see the last helper arrive
+    if (!r.meterFull && this.helpedCount() >= r.goal) {
       r.meterFull = true;
-      this.room.toHost('round:meterFull', { roundId: r.id, finishLineMs: config.TIMING.finishLineMs });
-      this.later(config.TIMING.finishLineMs, () => this.endRound('meterFull'));
+      this.room.toHost('round:meterFull', { roundId: r.id });
     }
+    this.room.toHost('round:waiting', { roundId: r.id, waitingFor: this.waitingFor(), total: connected.length });
   }
 
   skipRound() {
